@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VibeStream — Pemutar Musik Pribadi</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        neonPurple: '#a855f7',
+                        neonBlue: '#3b82f6',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background: radial-gradient(circle at top left, #1e1b4b 0%, #09090b 45%, #0f172a 100%);
+            min-height: 100vh;
+            color: #f8fafc;
+            overflow-x: hidden;
+        }
+
+        /* Efek Glassmorphism */
+        .glass {
+            background: rgba(18, 18, 28, 0.55);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+        }
+
+        .glass-card {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        /* Animasi Piringan Hitam Berputar */
+        @keyframes spin-slow {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .vinyl-spin {
+            animation: spin-slow 12s linear infinite;
+        }
+        .vinyl-paused {
+            animation-play-state: paused;
+        }
+
+        /* Visualizer Bars */
+        @keyframes bounce-bar {
+            0%, 100% { height: 20%; }
+            50% { height: 100%; }
+        }
+        .eq-bar {
+            width: 4px;
+            border-radius: 9999px;
+            background: linear-gradient(to top, #3b82f6, #a855f7);
+            transition: height 0.2s ease;
+        }
+        .playing .eq-bar-1 { animation: bounce-bar 0.7s ease-in-out infinite; }
+        .playing .eq-bar-2 { animation: bounce-bar 0.5s ease-in-out infinite 0.15s; }
+        .playing .eq-bar-3 { animation: bounce-bar 0.8s ease-in-out infinite 0.3s; }
+        .playing .eq-bar-4 { animation: bounce-bar 0.6s ease-in-out infinite 0.1s; }
+        .playing .eq-bar-5 { animation: bounce-bar 0.75s ease-in-out infinite 0.25s; }
+
+        /* Custom Range Slider (Progress & Volume) */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        input[type="range"]::-webkit-slider-runnable-track {
+            height: 6px;
+            border-radius: 9999px;
+            background: rgba(255, 255, 255, 0.12);
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            margin-top: -5px;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #ffffff;
+            box-shadow: 0 0 12px rgba(168, 85, 247, 0.9);
+            transition: transform 0.15s ease;
+        }
+        input[type="range"]:hover::-webkit-slider-thumb {
+            transform: scale(1.2);
+        }
+
+        /* Scrollbar Playlist */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.12);
+            border-radius: 9999px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: rgba(168, 85, 247, 0.5);
+        }
+
+        /* Ambient Orbs */
+        .orb {
+            position: fixed;
+            border-radius: 50%;
+            filter: blur(100px);
+            z-index: -1;
+            opacity: 0.35;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center p-4 sm:p-6 md:p-8 selection:bg-purple-500/30">
+
+    <!-- Efek Cahaya Latar Belakang Neon -->
+    <div class="orb w-72 h-72 sm:w-96 sm:h-96 bg-purple-600 top-[-10%] left-[-5%]"></div>
+    <div class="orb w-72 h-72 sm:w-96 sm:h-96 bg-blue-600 bottom-[-10%] right-[-5%]"></div>
+
+    <!-- Container Utama -->
+    <div class="w-full max-w-5xl glass rounded-3xl overflow-hidden flex flex-col lg:flex-row">
+        
+        <!-- PANEL KIRI: Pemutar Utama -->
+        <div class="w-full lg:w-[58%] p-6 sm:p-8 flex flex-col justify-between relative">
+            
+            <!-- Header -->
+            <div class="flex items-center justify-between mb-6">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-500 to-blue-500 flex items-center justify-center shadow-lg shadow-purple-500/30">
+                        <i data-lucide="music" class="w-5 h-5 text-white"></i>
+                    </div>
+                    <div>
+                        <h1 class="font-bold text-lg tracking-tight leading-none">VibeStream</h1>
+                        <p class="text-xs text-slate-400 mt-1">Pemutar Musik Pribadi</p>
+                    </div>
+                </div>
+                <span id="badgeSource" class="text-[11px] font-medium px-3 py-1 rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/25">
+                    Demo Synth
+                </span>
+            </div>
+
+            <!-- Album Art / Piringan Hitam -->
+            <div class="flex flex-col items-center justify-center my-4 sm:my-6">
+                <div class="relative flex items-center justify-center">
+                    <!-- Glow di belakang piringan -->
+                    <div id="albumGlow" class="absolute inset-0 rounded-full bg-gradient-to-tr from-purple-600 to-blue-500 blur-2xl opacity-20 transition-opacity duration-700 scale-90"></div>
+                    
+                    <!-- Piringan Hitam -->
+                    <div id="vinylDisc" class="relative w-48 h-48 sm:w-56 sm:h-56 md:w-64 md:h-64 rounded-full bg-gradient-to-br from-zinc-900 via-zinc-800 to-black border-4 border-white/10 shadow-2xl flex items-center justify-center vinyl-spin vinyl-paused">
+                        <!-- Alur piringan hitam -->
+                        <div class="absolute inset-3 rounded-full border border-white/5"></div>
+                        <div class="absolute inset-6 rounded-full border border-white/5"></div>
+                        <div class="absolute inset-10 rounded-full border border-white/5"></div>
+                        
+                        <!-- Label tengah album -->
+                        <div id="albumCenter" class="w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-gradient-to-br from-purple-500 via-indigo-500 to-blue-600 flex items-center justify-center shadow-inner relative">
+                            <i data-lucide="disc-3" class="w-10 h-10 text-white/90"></i>
+                            <!-- Lubang tengah -->
+                            <div class="w-4 h-4 rounded-full bg-zinc-950 border border-white/20 absolute"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Visualizer Sederhana -->
+                <div id="visualizer" class="flex items-end justify-center gap-1.5 h-6 mt-6 opacity-40 transition-opacity duration-300">
+                    <div class="eq-bar eq-bar-1 h-1.5"></div>
+                    <div class="eq-bar eq-bar-2 h-1.5"></div>
+                    <div class="eq-bar eq-bar-3 h-1.5"></div>
+                    <div class="eq-bar eq-bar-4 h-1.5"></div>
+                    <div class="eq-bar eq-bar-5 h-1.5"></div>
+                </div>
+
+                <!-- Info Lagu -->
+                <div class="text-center mt-5 max-w-full px-2">
+                    <h2 id="trackTitle" class="text-xl sm:text-2xl font-bold tracking-tight truncate">Senja di Sudut Kota</h2>
+                    <p id="trackArtist" class="text-sm text-slate-400 mt-1 truncate">VibeStream Demo • Lo-Fi Chill</p>
+                </div>
+            </div>
+
+            <!-- Progress Bar Interaktif -->
+            <div class="mt-4">
+                <div class="relative flex items-center">
+                    <input id="progressBar" type="range" min="0" max="100" value="0" step="0.1" class="w-full z-10" aria-label="Progress lagu">
+                </div>
+                <div class="flex justify-between text-xs font-medium text-slate-400 mt-2">
+                    <span id="currentTime">0:00</span>
+                    <span id="totalDuration">0:00</span>
+                </div>
+            </div>
+
+            <!-- Tombol Kontrol Utama -->
+            <div class="flex items-center justify-center gap-4 sm:gap-6 mt-6">
+                <!-- Shuffle -->
+                <button id="btnShuffle" title="Acak Lagu" class="p-2.5 rounded-full text-slate-400 hover:text-white hover:bg-white/10 transition-all">
+                    <i data-lucide="shuffle" class="w-5 h-5"></i>
+                </button>
+                
+                <!-- Previous -->
+                <button id="btnPrev" title="Lagu Sebelumnya" class="p-3 rounded-full text-slate-200 hover:text-white hover:bg-white/10 transition-all active:scale-95">
+                    <i data-lucide="skip-back" class="w-6 h-6 fill-current"></i>
+                </button>
+
+                <!-- Play / Pause -->
+                <button id="btnPlay" title="Putar / Jeda" class="w-16 h-16 rounded-full bg-gradient-to-br from-purple-500 to-blue-500 text-white flex items-center justify-center shadow-lg shadow-purple-500/40 hover:shadow-purple-500/60 hover:scale-105 active:scale-95 transition-all">
+                    <i id="playIcon" data-lucide="play" class="w-7 h-7 fill-current ml-1"></i>
+                </button>
+
+                <!-- Next -->
+                <button id="btnNext" title="Lagu Selanjutnya" class="p-3 rounded-full text-slate-200 hover:text-white hover:bg-white/10 transition-all active:scale-95">
+                    <i data-lucide="skip-forward" class="w-6 h-6 fill-current"></i>
+                </button>
+
+                <!-- Repeat -->
+                <button id="btnRepeat" title="Ulangi Lagu" class="p-2.5 rounded-full text-slate-400 hover:text-white hover:bg-white/10 transition-all relative">
+                    <i data-lucide="repeat" class="w-5 h-5"></i>
+                    <span id="repeatDot" class="hidden absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-purple-400"></span>
+                </button>
+            </div>
+
+            <!-- Kontrol Volume & Info Auto-Next -->
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-4 mt-7 pt-5 border-t border-white/10">
+                <div class="flex items-center gap-3 w-full sm:w-48">
+                    <button id="btnMute" class="text-slate-400 hover:text-white transition-colors" title="Bisukan / Suarakan">
+                        <i id="volumeIcon" data-lucide="volume-2" class="w-5 h-5"></i>
+                    </button>
+                    <input id="volumeSlider" type="range" min="0" max="1" step="0.01" value="0.7" class="w-full" aria-label="Pengatur volume">
+                </div>
+                <div class="flex items-center gap-2 text-xs text-slate-400">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span>Putar otomatis (Auto-Next) aktif</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- PANEL KANAN: Daftar Putar (Playlist) -->
+        <div class="w-full lg:w-[42%] bg-black/25 border-t lg:border-t-0 lg:border-l border-white/10 p-6 sm:p-8 flex flex-col max-h-[500px] lg:max-h-none">
+            
+            <!-- Header Playlist + Tombol Tambah Lagu -->
+            <div class="flex items-center justify-between gap-3 mb-5">
+                <div>
+                    <h3 class="font-semibold text-lg">Daftar Putar</h3>
+                    <p id="playlistCount" class="text-xs text-slate-400">3 lagu tersedia</p>
+                </div>
+                
+                <label for="fileInput" class="cursor-pointer inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-purple-600/80 to-blue-600/80 hover:from-purple-500 hover:to-blue-500 text-white shadow-lg shadow-purple-500/20 border border-white/10 transition-all active:scale-95">
+                    <i data-lucide="plus" class="w-4 h-4"></i>
+                    <span>Tambah Lagu</span>
+                </label>
+                <input id="fileInput" type="file" accept="audio/*,.mp3,.wav,.ogg" multiple class="hidden">
+            </div>
+
+            <!-- List Lagu -->
+            <div id="playlistContainer" class="flex-1 overflow-y-auto custom-scrollbar space-y-2.5 pr-1">
+                <!-- Diisi secara dinamis oleh JavaScript -->
+            </div>
+
+            <!-- Notifikasi Toast Mini -->
+            <div id="toast" class="mt-4 hidden items-center gap-2 px-4 py-2.5 rounded-xl bg-purple-500/15 border border-purple-500/30 text-xs text-purple-200 transition-all">
+                <i data-lucide="info" class="w-4 h-4 shrink-0"></i>
+                <span id="toastText">Pesan notifikasi</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Elemen Audio Asli untuk File Lokal (.mp3, .wav, .ogg) -->
+    <audio id="audioPlayer" preload="metadata"></audio>
+
+    <script>
+        // Inisialisasi ikon Lucide
+        lucide.createIcons();
+
+        // Daftar lagu awal (3 lagu demo dengan Web Audio API Synthesizer)
+        const playlist = [
+            {
+                id: 'demo-1',
+                title: 'Senja di Sudut Kota',
+                artist: 'VibeStream Demo • Lo-Fi Chill',
+                type: 'synth',
+                duration: 24, // 24 detik agar mudah melihat fitur auto-next bekerja
+                gradient: 'from-purple-500 via-fuchsia-500 to-blue-600',
+                tempo: 500, // ms per note
+                wave: 'sine',
+                // Melodi pentatonik santai (Hz)
+                notes: [261.63, 329.63, 392.00, 493.88, 392.00, 329.63, 293.66, 349.23, 440.00, 349.23, 329.63, 261.63]
+            },
+            {
+                id: 'demo-2',
+                title: 'Cahaya Neon Malam',
+                artist: 'VibeStream Demo • Synthwave',
+                type: 'synth',
+                duration: 24,
+                gradient: 'from-blue-500 via-cyan-400 to-indigo-600',
+                tempo: 420,
+                wave: 'triangle',
+                notes: [220.00, 261.63, 329.63, 392.00, 440.00, 392.00, 329.63, 261.63, 196.00, 246.94, 293.66, 329.63]
+            },
+            {
+                id: 'demo-3',
+                title: 'Hening & Bintang',
+                artist: 'VibeStream Demo • Ambient',
+                type: 'synth',
+                duration: 24,
+                gradient: 'from-violet-600 via-purple-500 to-pink-500',
+                tempo: 600,
+                wave: 'sine',
+                notes: [329.63, 392.00, 493.88, 587.33, 493.88, 392.00, 349.23, 440.00, 523.25, 440.00]
+            }
+        ];
+
+        // State Aplikasi
+        let currentIndex = 0;
+        let isPlaying = false;
+        let isShuffle = false;
+        let repeatMode = 'all'; // 'off' | 'all' | 'one'
+        let currentVolume = 0.7;
+        let isMuted = false;
+
+        // State Web Audio API (untuk lagu demo synth)
+        let audioCtx = null;
+        let masterGain = null;
+        let synthInterval = null;
+        let progressInterval = null;
+        let synthCurrentTime = 0;
+        let synthNoteIndex = 0;
+
+        // Referensi Elemen DOM
+        const audioPlayer = document.getElementById('audioPlayer');
+        const trackTitle = document.getElementById('trackTitle');
+        const trackArtist = document.getElementById('trackArtist');
+        const badgeSource = document.getElementById('badgeSource');
+        const vinylDisc = document.getElementById('vinylDisc');
+        const albumCenter = document.getElementById('albumCenter');
+        const albumGlow = document.getElementById('albumGlow');
+        const visualizer = document.getElementById('visualizer');
+        const progressBar = document.getElementById('progressBar');
+        const currentTimeEl = document.getElementById('currentTime');
+        const totalDurationEl = document.getElementById('totalDuration');
+        const btnPlay = document.getElementById('btnPlay');
+        const btnPrev = document.getElementById('btnPrev');
+        const btnNext = document.getElementById('btnNext');
+        const btnShuffle = document.getElementById('btnShuffle');
+        const btnRepeat = document.getElementById('btnRepeat');
+        const repeatDot = document.getElementById('repeatDot');
+        const btnMute = document.getElementById('btnMute');
+        const volumeIcon = document.getElementById('volumeIcon');
+        const volumeSlider = document.getElementById('volumeSlider');
+        const playlistContainer = document.getElementById('playlistContainer');
+        const playlistCount = document.getElementById('playlistCount');
+        const fileInput = document.getElementById('fileInput');
+        const toast = document.getElementById('toast');
+        const toastText = document.getElementById('toastText');
+
+        let toastTimer = null;
+        function showToast(message) {
+            toastText.textContent = message;
+            toast.classList.remove('hidden');
+            toast.classList.add('flex');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+                toast.classList.remove('flex');
+            }, 3500);
+        }
+
+        // Format detik ke menit:detik (mm:ss)
+        function formatTime(seconds) {
+            if (isNaN(seconds) || seconds < 0) return '0:00';
+            const mins = Math.floor(seconds / 60);
+            const secs = Math.floor(seconds % 60);
+            return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+        }
+
+        // Inisialisasi AudioContext saat interaksi pertama pengguna
+        function initAudioContext() {
+            if (!audioCtx) {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContextClass();
+                masterGain = audioCtx.createGain();
+                masterGain.gain.value = isMuted ? 0 : currentVolume;
+                masterGain.connect(audioCtx.destination);
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        // Memainkan satu nada synthesizer yang lembut
+        function playSynthNote(freq, waveType, durationMs) {
+            if (!audioCtx || !masterGain) return;
+            const now = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const noteGain = audioCtx.createGain();
+
+            osc.type = waveType || 'sine';
+            osc.frequency.setValueAtTime(freq, now);
+
+            // Envelope lembut (attack & release) agar terdengar santai
+            const durSec = durationMs / 1000;
+            noteGain.gain.setValueAtTime(0.001, now);
+            noteGain.gain.linearRampToValueAtTime(0.18, now + 0.08);
+            noteGain.gain.exponentialRampToValueAtTime(0.001, now + durSec * 1.4);
+
+            osc.connect(noteGain);
+            noteGain.connect(masterGain);
+
+            osc.start(now);
+            osc.stop(now + durSec * 1.5);
+        }
+
+        // Menghentikan synthesizer demo
+        function stopSynth() {
+            if (synthInterval) {
+                clearInterval(synthInterval);
+                synthInterval = null;
+            }
+            if (progressInterval) {
+                clearInterval(progressInterval);
+                progressInterval = null;
+            }
+        }
+
+        // Memperbarui tampilan tombol Play/Pause, piringan hitam, dan visualizer
+        function updatePlayStateUI() {
+            if (isPlaying) {
+                btnPlay.innerHTML = `<i data-lucide="pause" class="w-7 h-7 fill-current"></i>`;
+                vinylDisc.classList.remove('vinyl-paused');
+                visualizer.classList.add('playing');
+                visualizer.classList.remove('opacity-40');
+                albumGlow.classList.remove('opacity-20');
+                albumGlow.classList.add('opacity-55');
+            } else {
+                btnPlay.innerHTML = `<i data-lucide="play" class="w-7 h-7 fill-current ml-1"></i>`;
+                vinylDisc.classList.add('vinyl-paused');
+                visualizer.classList.remove('playing');
+                visualizer.classList.add('opacity-40');
+                albumGlow.classList.add('opacity-20');
+                albumGlow.classList.remove('opacity-55');
+            }
+            lucide.createIcons();
+            renderPlaylist();
+        }
+
+        // Memuat lagu berdasarkan index
+        function loadTrack(index, autoPlay = false) {
+            stopSynth();
+            audioPlayer.pause();
+
+            currentIndex = index;
+            const track = playlist[currentIndex];
+
+            trackTitle.textContent = track.title;
+            trackArtist.textContent = track.artist;
+            albumCenter.className = `w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-gradient-to-br ${track.gradient} flex items-center justify-center shadow-inner relative`;
+            
+            progressBar.value = 0;
+            currentTimeEl.textContent = '0:00';
+            synthCurrentTime = 0;
+            synthNoteIndex = 0;
+
+            if (track.type === 'file') {
+                badgeSource.textContent = 'File Lokal';
+                badgeSource.className = 'text-[11px] font-medium px-3 py-1 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/25';
+                audioPlayer.src = track.url;
+                audioPlayer.volume = isMuted ? 0 : currentVolume;
+                audioPlayer.load();
+                totalDurationEl.textContent = track.duration ? formatTime(track.duration) : '0:00';
+            } else {
+                badgeSource.textContent = 'Demo Synth';
+                badgeSource.className = 'text-[11px] font-medium px-3 py-1 rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/25';
+                audioPlayer.removeAttribute('src');
+                totalDurationEl.textContent = formatTime(track.duration);
+            }
+
+            if (autoPlay) {
+                playCurrentTrack();
+            } else {
+                isPlaying = false;
+                updatePlayStateUI();
+            }
+        }
+
+        // Memutar lagu yang sedang aktif
+        function playCurrentTrack() {
+            const track = playlist[currentIndex];
+            isPlaying = true;
+            updatePlayStateUI();
+
+            if (track.type === 'file') {
+                audioPlayer.play().catch(err => {
+                    console.warn('Autoplay dicegah browser:', err);
+                    isPlaying = false;
+                    updatePlayStateUI();
+                });
+            } else {
+                // Mainkan Demo Synth dengan Web Audio API
+                initAudioContext();
+                stopSynth();
+
+                const playNextNote = () => {
+                    if (!isPlaying) return;
+                    const freq = track.notes[synthNoteIndex % track.notes.length];
+                    playSynthNote(freq, track.wave, track.tempo);
+                    synthNoteIndex++;
+                };
+
+                playNextNote();
+                synthInterval = setInterval(playNextNote, track.tempo);
+
+                // Timer progress berjalan mulus setiap 100ms
+                progressInterval = setInterval(() => {
+                    if (!isPlaying) return;
+                    synthCurrentTime += 0.1;
+                    if (synthCurrentTime >= track.duration) {
+                        handleTrackEnded();
+                        return;
+                    }
+                    const percent = (synthCurrentTime / track.duration) * 100;
+                    progressBar.value = percent;
+                    currentTimeEl.textContent = formatTime(synthCurrentTime);
+                }, 100);
+            }
+        }
+
+        // Menjeda lagu yang sedang aktif
+        function pauseCurrentTrack() {
+            isPlaying = false;
+            stopSynth();
+            audioPlayer.pause();
+            updatePlayStateUI();
+        }
+
+        // Toggle Play / Pause
+        function togglePlayPause() {
+            if (isPlaying) {
+                pauseCurrentTrack();
+            } else {
+                playCurrentTrack();
+            }
+        }
+
+        // Event handler saat 1 lagu selesai diputar (Auto-Next)
+        function handleTrackEnded() {
+            stopSynth();
+            if (repeatMode === 'one') {
+                loadTrack(currentIndex, true);
+                return;
+            }
+            if (isShuffle && playlist.length > 1) {
+                let nextIdx;
+                do {
+                    nextIdx = Math.floor(Math.random() * playlist.length);
+                } while (nextIdx === currentIndex);
+                loadTrack(nextIdx, true);
+                return;
+            }
+            if (currentIndex < playlist.length - 1) {
+                loadTrack(currentIndex + 1, true);
+            } else if (repeatMode === 'all') {
+                loadTrack(0, true);
+            } else {
+                pauseCurrentTrack();
+                progressBar.value = 0;
+                currentTimeEl.textContent = '0:00';
+                synthCurrentTime = 0;
+            }
+        }
+
+        // Lagu Selanjutnya
+        function nextTrack() {
+            if (isShuffle && playlist.length > 1) {
+                let nextIdx;
+                do {
+                    nextIdx = Math.floor(Math.random() * playlist.length);
+                } while (nextIdx === currentIndex);
+                loadTrack(nextIdx, isPlaying);
+            } else {
+                const nextIdx = (currentIndex + 1) % playlist.length;
+                loadTrack(nextIdx, isPlaying);
+            }
+        }
+
+        // Lagu Sebelumnya
+        function prevTrack() {
+            const track = playlist[currentIndex];
+            // Jika sudah diputar lebih dari 3 detik, ulangi dari awal
+            if ((track.type === 'file' && audioPlayer.currentTime > 3) || (track.type === 'synth' && synthCurrentTime > 3)) {
+                if (track.type === 'file') {
+                    audioPlayer.currentTime = 0;
+                } else {
+                    synthCurrentTime = 0;
+                }
+                progressBar.value = 0;
+                currentTimeEl.textContent = '0:00';
+                return;
+            }
+            const prevIdx = (currentIndex - 1 + playlist.length) % playlist.length;
+            loadTrack(prevIdx, isPlaying);
+        }
+
+        // Render ulang Daftar Putar (Playlist)
+        function renderPlaylist() {
+            playlistCount.textContent = `${playlist.length} lagu tersedia`;
+            playlistContainer.innerHTML = '';
+
+            playlist.forEach((track, idx) => {
+                const isActive = idx === currentIndex;
+                const item = document.createElement('button');
+                item.className = `w-full text-left p-3 rounded-2xl flex items-center gap-3.5 transition-all border ${
+                    isActive
+                        ? 'bg-gradient-to-r from-purple-500/20 to-blue-500/15 border-purple-500/40 shadow-md shadow-purple-500/10'
+                        : 'glass-card hover:bg-white/10 border-transparent'
+                }`;
+
+                item.innerHTML = `
+                    <div class="w-11 h-11 rounded-xl bg-gradient-to-br ${track.gradient} flex items-center justify-center shrink-0 relative overflow-hidden">
+                        ${isActive && isPlaying
+                            ? `<div class="flex items-end gap-0.5 h-4 playing">
+                                    <span class="w-1 bg-white rounded-full eq-bar-1"></span>
+                                    <span class="w-1 bg-white rounded-full eq-bar-2"></span>
+                                    <span class="w-1 bg-white rounded-full eq-bar-3"></span>
+                               </div>`
+                            : `<i data-lucide="${track.type === 'file' ? 'file-audio' : 'music-2'}" class="w-5 h-5 text-white/90"></i>`
+                        }
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-sm font-semibold truncate ${isActive ? 'text-purple-200' : 'text-slate-100'}">${track.title}</p>
+                        <p class="text-xs text-slate-400 truncate mt-0.5">${track.artist}</p>
+                    </div>
+                    <span class="text-xs font-medium ${isActive ? 'text-purple-300' : 'text-slate-500'} shrink-0">
+                        ${track.duration ? formatTime(track.duration) : 'MP3'}
+                    </span>
+                `;
+
+                item.addEventListener('click', () => {
+                    if (idx === currentIndex) {
+                        togglePlayPause();
+                    } else {
+                        loadTrack(idx, true);
+                    }
+                });
+
+                playlistContainer.appendChild(item);
+            });
+
+            lucide.createIcons();
+        }
+
+        // Event Listeners Elemen Audio Asli
+        audioPlayer.addEventListener('ended', handleTrackEnded);
+
+        audioPlayer.addEventListener('loadedmetadata', () => {
+            const track = playlist[currentIndex];
+            if (track && track.type === 'file') {
+                track.duration = audioPlayer.duration;
+                totalDurationEl.textContent = formatTime(audioPlayer.duration);
+                renderPlaylist();
+            }
+        });
+
+        audioPlayer.addEventListener('timeupdate', () => {
+            const track = playlist[currentIndex];
+            if (track && track.type === 'file' && audioPlayer.duration) {
+                const percent = (audioPlayer.currentTime / audioPlayer.duration) * 100;
+                progressBar.value = percent;
+                currentTimeEl.textContent = formatTime(audioPlayer.currentTime);
+            }
+        });
+
+        // Progress Bar Seek (Geser waktu)
+        progressBar.addEventListener('input', () => {
+            const track = playlist[currentIndex];
+            const percent = parseFloat(progressBar.value);
+            if (track.type === 'file' && audioPlayer.duration) {
+                audioPlayer.currentTime = (percent / 100) * audioPlayer.duration;
+                currentTimeEl.textContent = formatTime(audioPlayer.currentTime);
+            } else if (track.type === 'synth') {
+                synthCurrentTime = (percent / 100) * track.duration;
+                currentTimeEl.textContent = formatTime(synthCurrentTime);
+            }
+        });
+
+        // Kontrol Tombol
+        btnPlay.addEventListener('click', togglePlayPause);
+        btnNext.addEventListener('click', nextTrack);
+        btnPrev.addEventListener('click', prevTrack);
+
+        btnShuffle.addEventListener('click', () => {
+            isShuffle = !isShuffle;
+            btnShuffle.classList.toggle('text-purple-400', isShuffle);
+            btnShuffle.classList.toggle('text-slate-400', !isShuffle);
+            showToast(isShuffle ? 'Mode acak (Shuffle) aktif' : 'Mode acak dimatikan');
+        });
+
+        btnRepeat.addEventListener('click', () => {
+            if (repeatMode === 'all') {
+                repeatMode = 'one';
+                btnRepeat.classList.add('text-purple-400');
+                btnRepeat.classList.remove('text-slate-400');
+                repeatDot.classList.remove('hidden');
+                showToast('Ulangi 1 lagu saat ini');
+            } else if (repeatMode === 'one') {
+                repeatMode = 'off';
+                btnRepeat.classList.remove('text-purple-400');
+                btnRepeat.classList.add('text-slate-400');
+                repeatDot.classList.add('hidden');
+                showToast('Mode ulangi (Repeat) dimatikan');
+            } else {
+                repeatMode = 'all';
+                btnRepeat.classList.add('text-purple-400');
+                btnRepeat.classList.remove('text-slate-400');
+                repeatDot.classList.add('hidden');
+                showToast('Ulangi semua daftar putar');
+            }
+        });
+
+        // Kontrol Volume & Mute
+        function updateVolumeUI() {
+            const effectiveVol = isMuted ? 0 : currentVolume;
+            audioPlayer.volume = effectiveVol;
+            if (masterGain) masterGain.gain.value = effectiveVol;
+
+            let iconName = 'volume-2';
+            if (effectiveVol === 0) iconName = 'volume-x';
+            else if (effectiveVol < 0.5) iconName = 'volume-1';
+            btnMute.innerHTML = `<i data-lucide="${iconName}" class="w-5 h-5"></i>`;
+            lucide.createIcons();
+        }
+
+        volumeSlider.addEventListener('input', () => {
+            currentVolume = parseFloat(volumeSlider.value);
+            isMuted = currentVolume === 0;
+            updateVolumeUI();
+        });
+
+        btnMute.addEventListener('click', () => {
+            isMuted = !isMuted;
+            volumeSlider.value = isMuted ? 0 : currentVolume;
+            updateVolumeUI();
+        });
+
+        // Unggah File Audio Lokal (.mp3, .wav, .ogg)
+        const gradients = [
+            'from-emerald-500 via-teal-500 to-cyan-600',
+            'from-pink-500 via-purple-500 to-indigo-600',
+            'from-amber-500 via-orange-500 to-rose-600',
+            'from-blue-600 via-indigo-500 to-purple-600'
+        ];
+
+        fileInput.addEventListener('change', (e) => {
+            const files = Array.from(e.target.files);
+            if (!files.length) return;
+
+            const startIdx = playlist.length;
+            files.forEach((file, i) => {
+                const url = URL.createObjectURL(file);
+                const cleanName = file.name.replace(/\.[^/.]+$/, '');
+                playlist.push({
+                    id: `local-${Date.now()}-${i}`,
+                    title: cleanName,
+                    artist: 'File Lokal • Audio Perangkat',
+                    type: 'file',
+                    url: url,
+                    duration: 0,
+                    gradient: gradients[(startIdx + i) % gradients.length]
+                });
+            });
+
+            renderPlaylist();
+            showToast(`${files.length} lagu berhasil ditambahkan ke playlist!`);
+            // Otomatis putar lagu pertama yang baru diunggah
+            loadTrack(startIdx, true);
+            fileInput.value = '';
+        });
+
+        // Inisialisasi awal saat halaman dimuat
+        btnRepeat.classList.add('text-purple-400');
+        loadTrack(0, false);
+        renderPlaylist();
+    </script>
+</body>
+</html>
